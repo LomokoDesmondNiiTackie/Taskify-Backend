@@ -1,0 +1,124 @@
+//  GENERATOR & DATASOURCE
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+//  USER MODEL — core identity
+model User {
+  id             String          @id @default(cuid())
+  email          String          @unique
+  password       String
+  name           String?
+  avatar         String?
+  role           String?         @default("member") // 'admin' | 'member' | 'owner'
+  // Relationships
+  workspaces     Workspace[]     @relation("UserWorkspaces")
+  projects       Project[]       @relation("UserProjects")
+  createdTasks   Task[]          @relation("TaskCreator")
+  assignedTasks  Task[]          @relation("TaskAssignee")
+  teams          Team[]          @relation("TeamMembers")
+  ownedTeams     Team[]          @relation("UserTeams")
+  comments       Comment[]       @relation("UserComments")
+  notifications  Notification[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+}
+
+//  WORKSPACES — organizational containers
+model Workspace {
+  id           String     @id @default(cuid())
+  name         String
+  description  String?
+  userId       String
+  // Relationships
+  user         User       @relation("UserWorkspaces", fields: [userId], references: [id], onDelete: Cascade)
+  projects     Project[]  @relation("WorkspaceProjects")
+  team         Team?      @relation("WorkspaceTeam")
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+}
+
+//  PROJECTS — within workspaces
+model Project {
+  id           String     @id @default(cuid())
+  name         String
+  description  String?
+  status       String     @default("active")
+  userId       String
+  workspaceId  String
+  // Relationships
+  user         User       @relation("UserProjects", fields: [userId], references: [id], onDelete: Cascade)
+  workspace    Workspace  @relation("WorkspaceProjects", fields: [workspaceId], references: [id], onDelete: Cascade)
+  tasks        Task[]     @relation("ProjectTasks")
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+}
+
+//  TEAM — per workspace collaboration unit
+model Team {
+  id           String     @id @default(cuid())
+  name         String
+  description  String?
+  userId       String
+  workspaceId  String     @unique
+  // Relationships
+  user         User       @relation("UserTeams", fields: [userId], references: [id], onDelete: Cascade)
+  members      User[]     @relation("TeamMembers")
+  workspace    Workspace  @relation("WorkspaceTeam", fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+}
+
+//  TASKS — individual work items
+model Task {
+  id             String     @id @default(cuid())
+  title          String
+  description    String?
+  status         String     @default("pending") // todo | in_progress | completed | blocked
+  priority       String?    @default("medium")  // low | medium | high | critical
+  progress       Int        @default(0)         // 0–100
+  dueDate        DateTime?
+  projectId      String?
+  creatorId      String
+  assigneeId     String?
+  // Relationships
+  project        Project?   @relation("ProjectTasks", fields: [projectId], references: [id])
+  creator        User       @relation("TaskCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  assignee       User?      @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  comments       Comment[]  @relation("TaskComments")
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+}
+
+//  COMMENTS — for discussion under tasks
+model Comment {
+  id         String    @id @default(cuid())
+  message    String
+  taskId     String
+  userId     String
+  // Relationships
+  task       Task      @relation("TaskComments", fields: [taskId], references: [id], onDelete: Cascade)
+  user       User      @relation("UserComments", fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+}
+
+//  NOTIFICATIONS — system alerts for activity
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  message   String
+  type      String   @default("info") // info | warning | success | error
+  isRead    Boolean  @default(false)
+  meta      Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relationship
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
